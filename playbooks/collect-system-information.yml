@@ -1,0 +1,31 @@
+---
+- name: Collect basic information from one authorized target
+  hosts: all
+  gather_facts: false
+  become: false
+
+  pre_tasks:
+    - name: Require an explicit limit selecting exactly one host
+      ansible.builtin.assert:
+        that:
+          - ansible_limit is defined
+          - ansible_play_hosts_all | length == 1
+        fail_msg: Use --limit to select exactly one authorized inventory host.
+      delegate_to: localhost
+      connection: local
+
+  tasks:
+    - name: Collect minimal system facts
+      ansible.builtin.setup:
+        gather_subset:
+          - '!all'
+          - min
+
+    - name: Show basic system information
+      ansible.builtin.debug:
+        msg:
+          system: "{{ ansible_facts.system | default('unknown') }}"
+          distribution: "{{ ansible_facts.distribution | default('unknown') }}"
+          version: "{{ ansible_facts.distribution_version | default('unknown') }}"
+          kernel: "{{ ansible_facts.kernel | default('unknown') }}"
+          architecture: "{{ ansible_facts.architecture | default('unknown') }}"

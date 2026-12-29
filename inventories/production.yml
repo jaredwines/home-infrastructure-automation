@@ -1,0 +1,20 @@
+all:
+  children:
+    gateway:
+      hosts:
+        gateway-host:
+          ansible_host: ansible-gateway
+          ansible_user: ansible
+          ansible_python_interpreter: /usr/bin/python3
+    nas:
+      hosts:
+        nas-host:
+          ansible_host: ansible-nas
+          ansible_user: ansible
+          ansible_python_interpreter: /usr/bin/python3
+    pve:
+      hosts:
+        pve-host:
+          ansible_host: ansible-pve
+          ansible_user: ansible
+          ansible_python_interpreter: /usr/bin/python3

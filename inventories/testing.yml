@@ -1,0 +1,19 @@
+---
+# Placeholders only. Do not replace with live targets until access is reviewed.
+all:
+  children:
+    gateway:
+      hosts:
+        gateway-test:
+          ansible_host: gateway.invalid
+          ansible_user: ansible
+    nas:
+      hosts:
+        nas-test:
+          ansible_host: nas.invalid
+          ansible_user: ansible
+    pve:
+      hosts:
+        pve-test:
+          ansible_host: pve.invalid
+          ansible_user: ansible
