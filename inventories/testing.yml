@@ -1,0 +1,12 @@
+---
+all:
+  children:
+    gateway:
+      hosts:
+        ai-gateway:
+    nas:
+      hosts:
+        ai-nas:
+    pve:
+      hosts:
+        ai-pve:
