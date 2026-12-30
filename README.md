@@ -1,6 +1,6 @@
 # Home Infrastructure Automation
 
-HIA is the Ansible project for Gateway, NAS, and PVE. Rotom runs the Ansible CLI from the pinned `ghcr.io/ansible-community/community-ee-minimal` container defined in Rotom Compose. Ansible is not installed on the Rotom host, and the container has no Docker socket or web interface. No Dockerfile or Builder is used.
+HIA is the Ansible project for Gateway, NAS, and PVE. Rotom runs the Ansible CLI from the pinned `ghcr.io/ansible-community/community-ee-minimal` container defined in Rotom Compose. Ansible is not installed on the Rotom host. Semaphore UI is a separate pinned container in that same Compose definition and provides the optional web interface. Neither container uses a Dockerfile or Builder, and neither has a Docker socket.
 
 The container runs as the non-root Rotom host identity `ansible` (`1100:1100`). On each remote target, the dedicated `ansible` account uses `/bin/sh` and has no sudo grant. The Gateway and NAS keys use OpenSSH's `restrict` option; the existing PVE key policy remains unchanged. The accounts and key-only connections were verified on 2026-12-29. Gateway reported Debian 13.7; NAS and PVE reported Debian 13.8. The NAS SSH user allowlist now includes the new `ansible` group; its separate `root`/`unifi-drive-ssh` policy and restricted rsync command remain unchanged. UniFi reboot and firmware-update persistence are unverified.
 
@@ -38,6 +38,14 @@ sudo docker compose -p ansible-nas -f /srv/rotom/stacks/platform/ansible/compose
 
 An Ansible module run is not a zero-write check: it uses a temporary remote directory. If authentication, host trust, account policy, the one-host assertion, or cleanup differs from expectation, stop and follow RS. Do not switch to `ai`, personal keys, `become`, or relaxed host checking to make it pass.
 
+## Semaphore UI
+
+Semaphore UI v2.20.26 bundles Ansible Core 2.20.12. The existing CLI image runs Ansible Core 2.22.1. Semaphore is an additional way to start the existing information check; it does not replace the CLI commands above. It uses the same public HIA repository, production inventory, `ansible.cfg`, target accounts, and one-playbook scope. Verify both runtimes when changing Ansible-dependent content.
+
+The project has three manual templates: Gateway, NAS, and PVE. Each template selects only `playbooks/collect-system-information.yml`, uses the production inventory, and includes a fixed `--limit` argument for its one target. The UI does not prompt for a branch, inventory, limit, or extra arguments, and template arguments cannot be overridden at task launch. Automatic repository polling, schedules, webhooks, and other applications are not configured. The server administrator can still edit templates and run different repository code; an authenticated task runner can run the saved templates. Keep access to the administrator account limited to the authorized operator.
+
+Semaphore runs Ansible inside its own container as the non-root Rotom `ansible` identity. Each target continues to use its existing dedicated `ansible` account without sudo. Gateway and NAS keys retain `restrict`; PVE key policy is unchanged. The service mounts the existing per-target keys and trusted-host records read-only, and its SSH config selects the matching key for each alias. A task can read all credentials available to the Semaphore service and reach networks available to its container, so only reviewed HIA code should be run there. The public HTTPS route is a Rotom deployment detail documented in RS; do not infer that a route or login is active from this repository description.
+
 ## Current limits
 
-There is no web interface, automatic schedule, broad maintenance playbook, or sudo-enabled Ansible target account. Web UI work and additional playbooks need a separate reviewed design and authorization. Gateway and NAS account behavior may be affected by UniFi appliance updates; recheck their current account and SSH policy after updates before relying on them.
+There is no automatic schedule, broad maintenance playbook, or sudo-enabled Ansible target account. Additional playbooks, target accounts, become privileges, task prompts, schedules, webhooks, or execution integrations require a separately reviewed design and authorization. Gateway and NAS account behavior may be affected by UniFi appliance updates; recheck their current account and SSH policy after updates before relying on them.
