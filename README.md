@@ -6,7 +6,7 @@ The container runs as the non-root Rotom host identity `ansible` (`1100:1100`). 
 
 `ansible.cfg` requires strict host-key checking, uses `/work/production.yml`, and disables SSH TTY requests so Ansible works with the Gateway and NAS keys' `restrict` option. Rotom mounts this configuration, the production inventory, and the selected playbook read-only. SSH keys and trusted host records stay outside Git in protected Rotom paths and are mounted read-only into the on-demand container. The production inventory contains only the `ansible-*` aliases; actual addresses and host-key records remain on Rotom.
 
-The current playbook gathers a minimal set of system facts on exactly one selected host per run. It does not use `become` or modify system configuration. Ansible still creates temporary module files under the target account while running and removes them afterward. On 2026-12-29, the Gateway, NAS, and PVE runs each reported three successful tasks, zero changes, and no unreachable or failed hosts; their temporary module entries were absent after the runs.
+The current playbook gathers a minimal set of system facts, uptime, and root-filesystem capacity on exactly one selected host per run. It uses read-only commands, does not use `become`, and does not modify system configuration. Ansible still creates temporary module files under the target account while running and removes them afterward. On 2026-12-29, the expanded PVE, Gateway, and NAS runs each reported six successful tasks, zero changes, and no unreachable or failed hosts; their temporary module directories were empty after the runs.
 
 ## Run the information check
 

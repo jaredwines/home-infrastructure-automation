@@ -1,5 +1,5 @@
 ---
-- name: Collect basic information from one authorized target
+- name: Collect basic health information from one authorized target
   hosts: all
   gather_facts: false
   become: false
@@ -29,3 +29,27 @@
           version: "{{ ansible_facts.distribution_version | default('unknown') }}"
           kernel: "{{ ansible_facts.kernel | default('unknown') }}"
           architecture: "{{ ansible_facts.architecture | default('unknown') }}"
+
+    - name: Read system uptime
+      ansible.builtin.command:
+        argv:
+          - uptime
+          - -p
+      register: host_uptime
+      changed_when: false
+
+    - name: Read root filesystem capacity
+      ansible.builtin.command:
+        argv:
+          - df
+          - -P
+          - -h
+          - /
+      register: root_filesystem
+      changed_when: false
+
+    - name: Show host health summary
+      ansible.builtin.debug:
+        msg:
+          uptime: "{{ host_uptime.stdout }}"
+          root_filesystem: "{{ root_filesystem.stdout_lines | last }}"
