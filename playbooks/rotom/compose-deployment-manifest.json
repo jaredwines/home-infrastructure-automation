@@ -3,7 +3,7 @@
     "schema_version": 1,
     "mapping_source": {
       "repository": "jaredwines/home-infrastructure-compose",
-      "commit": "26f6937300d3aa3caa71c20715786bbc41fd3043"
+      "commit": "d42f261232f4428edfceaa4472c61c5922b10668"
     },
     "entries": [
       {

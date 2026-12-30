@@ -9,7 +9,14 @@
     hic_source_root: /work/hic
     stage_root: /work/stage
   tasks:
-    - name: Require one mapped unit and a declared HIC source revision
+    - name: Keep the source and staging roots fixed to the reviewed mount points
+      ansible.builtin.assert:
+        that:
+          - hic_source_root == '/work/hic'
+          - stage_root == '/work/stage'
+        fail_msg: "Source and staging roots are fixed by the reviewed container mounts."
+
+    - name: Require one mapped unit and a full declared HIC commit
       ansible.builtin.assert:
         that:
           - compose_unit is defined
@@ -19,9 +26,8 @@
           - hic_source_revision is string
           - hic_source_revision is match('^[0-9a-f]{40}$')
         fail_msg: >-
-          Supply one exact compose_unit from the manifest and its 40-character
-          lowercase HIC commit label. The label is recorded, not independently
-          verified by this playbook.
+          Supply one exact mapped unit and its full lowercase HIC commit ID.
+          The host installer verifies the checkout origin, revision, and cleanliness.
 
     - name: Inspect the expected source and staging mount points
       ansible.builtin.stat:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "playbooks" / "rotom" / "compose-deployment-manifest.json"
-HIC_LAYOUT_COMMIT = "26f6937300d3aa3caa71c20715786bbc41fd3043"
+HIC_LAYOUT_COMMIT = "d42f261232f4428edfceaa4472c61c5922b10668"
 EXPECTED_RELATIVE_PATHS = {
     "game-servers/palworld-fran/compose.yaml",
     "game-servers/palworld-jared/compose.yaml",
