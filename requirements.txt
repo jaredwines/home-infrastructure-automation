@@ -1,0 +1,2 @@
+# No additional Python dependencies are currently required.
+# Ansible runs inside Rotom's pinned execution environment.

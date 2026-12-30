@@ -18,6 +18,8 @@ HIA contains the reviewed Ansible inventories and playbooks for the home infrast
 
 ## Scope
 
-The production inventory covers Gateway, NAS, and PVE. Testing inventory hostnames are reserved under `.invalid`. The current supported task is a one-host system information check. Domain-specific configuration playbooks and additional UI templates remain future work.
+The production inventory covers Gateway, NAS, and PVE. Testing inventory hostnames are reserved under `.invalid`. The recovery inventory intentionally has no hosts until an authorized recovery plan defines them. The current supported task is a one-host system information check. Domain-specific configuration playbooks and additional UI templates remain future work.
+
+The Rotom and Steam Deck playbook/role directories are structural placeholders. Steam Deck access and execution remain governed by Steam Deck Support and require separate authorization. The `recover-infrastructure.yml` and `deploy-compose.yml` entry points fail closed until their tasks are reviewed and implemented. Empty role, script, recovery, and test directories are retained with `.gitkeep` files; those markers do not indicate implemented automation.
 
 Before changing HIA, inspect its current tree and these instructions. Before changing a host, read the relevant RS runbook and inspect current live state. Preserve account, UID/GID, SSH, appliance, ownership, backup, and recovery contracts. Do not add credentials or expand the playbook scope merely to make a run succeed.

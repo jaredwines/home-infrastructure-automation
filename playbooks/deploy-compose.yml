@@ -1,0 +1,9 @@
+---
+- name: Reserved Compose deployment playbook scaffold
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Stop until deployment tasks are reviewed and implemented
+      ansible.builtin.fail:
+        msg: This scaffold has no authorized Compose deployment tasks.

@@ -2,6 +2,45 @@
 
 HIA is the Ansible project for Gateway, NAS, and PVE. Rotom runs the Ansible CLI from the pinned `ghcr.io/ansible-community/community-ee-minimal` container defined in Rotom Compose. Ansible is not installed on the Rotom host. Semaphore UI is a separate pinned container in that same Compose definition and provides the optional web interface. Neither container uses a Dockerfile or Builder, and neither has a Docker socket.
 
+## Repository structure
+
+```text
+home-infrastructure-automation/
+├── README.md
+├── AGENTS.md
+├── ansible.cfg
+├── requirements.yml
+├── requirements.txt
+├── .ansible-lint
+├── .gitignore
+├── inventories/
+│   ├── production.yml
+│   ├── recovery.yml
+│   └── testing.yml
+├── playbooks/
+│   ├── collect-system-information.yml
+│   ├── recover-infrastructure.yml
+│   ├── deploy-compose.yml
+│   ├── rotom/
+│   ├── pve/
+│   ├── gateway/
+│   ├── nas/
+│   └── steam-deck/
+├── roles/
+│   ├── common/
+│   ├── compose_deployment/
+│   ├── rotom/
+│   ├── pve/
+│   ├── gateway/
+│   ├── nas/
+│   └── steam_deck/
+├── scripts/
+├── recovery/
+└── tests/
+```
+
+Empty directories are tracked with `.gitkeep` markers. `inventories/recovery.yml` intentionally has no targets. The recovery and Compose deployment entry points are fail-closed scaffolds; domain roles, scripts, recovery procedures, and tests remain unimplemented until reviewed tasks require them. Rotom and Steam Deck paths are organizational placeholders; the active production target set remains Gateway, NAS, and PVE.
+
 The container runs as the non-root Rotom host identity `ansible` (`1100:1100`). On each remote target, the dedicated `ansible` account uses `/bin/sh` and has no sudo grant. The Gateway and NAS keys use OpenSSH's `restrict` option; the existing PVE key policy remains unchanged. The accounts and key-only connections were verified on 2026-12-29. Gateway reported Debian 13.7; NAS and PVE reported Debian 13.8. The NAS SSH user allowlist now includes the new `ansible` group; its separate `root`/`unifi-drive-ssh` policy and restricted rsync command remain unchanged. UniFi reboot and firmware-update persistence are unverified.
 
 `ansible.cfg` requires strict host-key checking, uses `/work/production.yml`, and disables SSH TTY requests so Ansible works with the Gateway and NAS keys' `restrict` option. Rotom mounts this configuration, the production inventory, and the selected playbook read-only. SSH keys and trusted host records stay outside Git in protected Rotom paths and are mounted read-only into the on-demand container. The production inventory contains only the `ansible-*` aliases; actual addresses and host-key records remain on Rotom.

@@ -1,5 +1,7 @@
+.ansible/
 .venv/
 __pycache__/
+*.py[cod]
 *.retry
 .vault_pass*
 *.key

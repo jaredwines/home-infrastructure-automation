@@ -1,0 +1,5 @@
+---
+# Empty by design until an authorized recovery plan defines its exact hosts.
+all:
+  hosts: {}
+  children: {}
