@@ -44,10 +44,15 @@
       ansible.builtin.set_fact:
         selected_files: "{{ compose_deployment_map.entries | selectattr('unit', 'equalto', compose_unit) | list }}"
 
-    - name: Require a non-empty, internally mapped source allowlist
+    - name: Require a non-empty selection
       ansible.builtin.assert:
         that:
           - selected_files | length > 0
+        fail_msg: "The selected deployment unit has no entries in the manifest."
+
+    - name: Require every selected path to match the HIC-to-Rotom map
+      ansible.builtin.assert:
+        that:
           - item.source is match('^hosts/rotom/(platform|libraries|hosted-websites|game-servers|smart-home)/')
           - "'..' not in item.source.split('/')"
           - item.destination is match('^/srv/rotom/stacks/(platform|libraries|hosted-websites|game-servers|smart-home)/')
