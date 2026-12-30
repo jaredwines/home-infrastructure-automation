@@ -39,7 +39,22 @@ home-infrastructure-automation/
 └── tests/
 ```
 
-Empty directories are tracked with `.gitkeep` markers. `inventories/recovery.yml` intentionally has no targets. The recovery and Compose deployment entry points are fail-closed scaffolds; domain roles, scripts, recovery procedures, and tests remain unimplemented until reviewed tasks require them. Rotom and Steam Deck paths are organizational placeholders; the active production target set remains Gateway, NAS, and PVE.
+## Design model
+
+HIA separates target selection, operation coordination, and reusable implementation:
+
+| Area | Planned responsibility |
+| --- | --- |
+| `inventories/` | Select managed devices for production, recovery, or isolated testing. |
+| `playbooks/` | Define and coordinate operations. Device-specific directories hold operations applicable to those devices. `recover-infrastructure.yml` coordinates recovery; `deploy-compose.yml` is intended to deploy Compose configurations from HIC. |
+| `roles/` | Implement reusable tasks: shared checks in `common/`, Compose distribution in `compose_deployment/`, and device-specific configuration or recovery in the corresponding role. |
+| `scripts/` | Hold supporting Python and shell tools. |
+| `recovery/` | Hold independent disaster-recovery resources and packaging tools. |
+| `tests/` | Verify automation behavior and safety. |
+
+The workflow is: inventory selects where to act, a playbook selects what operation to perform, roles provide how it is performed, and the target receives only the authorized changes. Root files provide the project overview and usage (`README.md`), assistant guidance (`AGENTS.md`), Ansible settings (`ansible.cfg`), Ansible and Python dependencies (`requirements.yml` and `requirements.txt`), lint rules (`.ansible-lint`), and sensitive/generated-file exclusions (`.gitignore`).
+
+This is the planned modular design; directory presence does not mean a capability is implemented or verified. Empty directories are tracked with `.gitkeep` markers. `inventories/recovery.yml` intentionally has no targets, and testing inventory hostnames remain under `.invalid`. The recovery and Compose deployment entry points fail closed; HIC deployment integration, domain roles, scripts, recovery resources, packaging tools, and tests remain unimplemented. The active production target set remains Gateway, NAS, and PVE. Rotom and Steam Deck paths are organizational placeholders; Steam Deck access and execution remain governed by Steam Deck Support and require separate authorization.
 
 The container runs as the non-root Rotom host identity `ansible` (`1100:1100`). On each remote target, the dedicated `ansible` account uses `/bin/sh` and has no sudo grant. The Gateway and NAS keys use OpenSSH's `restrict` option; the existing PVE key policy remains unchanged. The accounts and key-only connections were verified on 2026-12-29. Gateway reported Debian 13.7; NAS and PVE reported Debian 13.8. The NAS SSH user allowlist now includes the new `ansible` group; its separate `root`/`unifi-drive-ssh` policy and restricted rsync command remain unchanged. UniFi reboot and firmware-update persistence are unverified.
 
