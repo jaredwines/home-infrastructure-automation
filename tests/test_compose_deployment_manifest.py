@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "playbooks" / "rotom" / "compose-deployment-manifest.json"
-HIC_LAYOUT_COMMIT = "d42f261232f4428edfceaa4472c61c5922b10668"
+HIC_LAYOUT_COMMIT = "9dff7fc7cf0a99c20effce9d17cb214e5e5107f9"
 EXPECTED_RELATIVE_PATHS = {
     "game-servers/palworld-fran/compose.yaml",
     "game-servers/palworld-jared/compose.yaml",
@@ -24,6 +24,7 @@ EXPECTED_RELATIVE_PATHS = {
     "platform/ansible/compose.yaml",
     "platform/arcane/compose.yaml",
     "platform/caddy/compose.yaml",
+    "platform/caddy/caddy.json",
     "platform/cloudflare-ddns/compose.yaml",
     "platform/command-center/compose.yaml",
     "platform/homepage/compose.yaml",
@@ -57,7 +58,25 @@ class ComposeDeploymentManifestTests(unittest.TestCase):
     def test_exact_hic_pull_request_allowlist_is_present(self):
         actual = {entry["source"][len("hosts/rotom/"):] for entry in self.entries}
         self.assertEqual(actual, EXPECTED_RELATIVE_PATHS)
-        self.assertEqual(len(self.entries), 27)
+        self.assertEqual(len(self.entries), 28)
+
+    def test_caddy_unit_maps_compose_and_json_to_exact_destinations(self):
+        caddy = [entry for entry in self.entries if entry["unit"] == "platform/caddy"]
+        self.assertEqual(
+            caddy,
+            [
+                {
+                    "unit": "platform/caddy",
+                    "source": "hosts/rotom/platform/caddy/compose.yaml",
+                    "destination": "/srv/rotom/stacks/platform/caddy/compose.yaml",
+                },
+                {
+                    "unit": "platform/caddy",
+                    "source": "hosts/rotom/platform/caddy/caddy.json",
+                    "destination": "/srv/rotom/stacks/platform/caddy/caddy.json",
+                },
+            ],
+        )
 
     def test_sources_and_destinations_are_safe_exact_mappings(self):
         sources = [entry["source"] for entry in self.entries]

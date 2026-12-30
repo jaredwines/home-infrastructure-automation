@@ -3,7 +3,7 @@
     "schema_version": 1,
     "mapping_source": {
       "repository": "jaredwines/home-infrastructure-compose",
-      "commit": "d42f261232f4428edfceaa4472c61c5922b10668"
+      "commit": "9dff7fc7cf0a99c20effce9d17cb214e5e5107f9"
     },
     "entries": [
       {
@@ -85,6 +85,11 @@
         "unit": "platform/caddy",
         "source": "hosts/rotom/platform/caddy/compose.yaml",
         "destination": "/srv/rotom/stacks/platform/caddy/compose.yaml"
+      },
+      {
+        "unit": "platform/caddy",
+        "source": "hosts/rotom/platform/caddy/caddy.json",
+        "destination": "/srv/rotom/stacks/platform/caddy/caddy.json"
       },
       {
         "unit": "platform/cloudflare-ddns",
