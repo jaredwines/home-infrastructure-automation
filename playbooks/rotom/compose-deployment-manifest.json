@@ -1,0 +1,146 @@
+{
+  "compose_deployment_map": {
+    "schema_version": 1,
+    "mapping_source": {
+      "repository": "jaredwines/home-infrastructure-compose",
+      "commit": "26f6937300d3aa3caa71c20715786bbc41fd3043"
+    },
+    "entries": [
+      {
+        "unit": "game-servers/palworld-fran",
+        "source": "hosts/rotom/game-servers/palworld-fran/compose.yaml",
+        "destination": "/srv/rotom/stacks/game-servers/palworld-fran/compose.yaml"
+      },
+      {
+        "unit": "game-servers/palworld-jared",
+        "source": "hosts/rotom/game-servers/palworld-jared/compose.yaml",
+        "destination": "/srv/rotom/stacks/game-servers/palworld-jared/compose.yaml"
+      },
+      {
+        "unit": "hosted-websites/alohamillworks.com",
+        "source": "hosts/rotom/hosted-websites/alohamillworks.com/compose.yaml",
+        "destination": "/srv/rotom/stacks/hosted-websites/alohamillworks.com/compose.yaml"
+      },
+      {
+        "unit": "hosted-websites/jaredwines.com",
+        "source": "hosts/rotom/hosted-websites/jaredwines.com/compose.yaml",
+        "destination": "/srv/rotom/stacks/hosted-websites/jaredwines.com/compose.yaml"
+      },
+      {
+        "unit": "libraries/audiobookshelf",
+        "source": "hosts/rotom/libraries/audiobookshelf/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/audiobookshelf/compose.yaml"
+      },
+      {
+        "unit": "libraries/jellyfin",
+        "source": "hosts/rotom/libraries/jellyfin/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/jellyfin/compose.yaml"
+      },
+      {
+        "unit": "libraries/paperless",
+        "source": "hosts/rotom/libraries/paperless/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/paperless/compose.yaml"
+      },
+      {
+        "unit": "libraries/prowlarr",
+        "source": "hosts/rotom/libraries/prowlarr/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/prowlarr/compose.yaml"
+      },
+      {
+        "unit": "libraries/qbittorrentvpn",
+        "source": "hosts/rotom/libraries/qbittorrentvpn/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/qbittorrentvpn/compose.yaml"
+      },
+      {
+        "unit": "libraries/radarr",
+        "source": "hosts/rotom/libraries/radarr/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/radarr/compose.yaml"
+      },
+      {
+        "unit": "libraries/romm",
+        "source": "hosts/rotom/libraries/romm/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/romm/compose.yaml"
+      },
+      {
+        "unit": "libraries/seerr",
+        "source": "hosts/rotom/libraries/seerr/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/seerr/compose.yaml"
+      },
+      {
+        "unit": "libraries/sonarr",
+        "source": "hosts/rotom/libraries/sonarr/compose.yaml",
+        "destination": "/srv/rotom/stacks/libraries/sonarr/compose.yaml"
+      },
+      {
+        "unit": "platform/ansible",
+        "source": "hosts/rotom/platform/ansible/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/ansible/compose.yaml"
+      },
+      {
+        "unit": "platform/arcane",
+        "source": "hosts/rotom/platform/arcane/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/arcane/compose.yaml"
+      },
+      {
+        "unit": "platform/caddy",
+        "source": "hosts/rotom/platform/caddy/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/caddy/compose.yaml"
+      },
+      {
+        "unit": "platform/cloudflare-ddns",
+        "source": "hosts/rotom/platform/cloudflare-ddns/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/cloudflare-ddns/compose.yaml"
+      },
+      {
+        "unit": "platform/command-center",
+        "source": "hosts/rotom/platform/command-center/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/command-center/compose.yaml"
+      },
+      {
+        "unit": "platform/homepage",
+        "source": "hosts/rotom/platform/homepage/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/homepage/compose.yaml"
+      },
+      {
+        "unit": "platform/infisical",
+        "source": "hosts/rotom/platform/infisical/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/infisical/compose.yaml"
+      },
+      {
+        "unit": "platform/mkdocs-rr",
+        "source": "hosts/rotom/platform/mkdocs-rr/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/mkdocs-rr/compose.yaml"
+      },
+      {
+        "unit": "platform/mkdocs-rr",
+        "source": "hosts/rotom/platform/mkdocs-rr/mkdocs.yml",
+        "destination": "/srv/rotom/stacks/platform/mkdocs-rr/mkdocs.yml"
+      },
+      {
+        "unit": "platform/mkdocs-rr",
+        "source": "hosts/rotom/platform/mkdocs-rr/scripts/publish-source",
+        "destination": "/srv/rotom/stacks/platform/mkdocs-rr/scripts/publish-source"
+      },
+      {
+        "unit": "platform/sambee",
+        "source": "hosts/rotom/platform/sambee/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/sambee/compose.yaml"
+      },
+      {
+        "unit": "platform/seafile",
+        "source": "hosts/rotom/platform/seafile/compose.yaml",
+        "destination": "/srv/rotom/stacks/platform/seafile/compose.yaml"
+      },
+      {
+        "unit": "smart-home/home-assistant",
+        "source": "hosts/rotom/smart-home/home-assistant/compose.yaml",
+        "destination": "/srv/rotom/stacks/smart-home/home-assistant/compose.yaml"
+      },
+      {
+        "unit": "smart-home/homebridge",
+        "source": "hosts/rotom/smart-home/homebridge/compose.yaml",
+        "destination": "/srv/rotom/stacks/smart-home/homebridge/compose.yaml"
+      }
+    ]
+  }
+}
