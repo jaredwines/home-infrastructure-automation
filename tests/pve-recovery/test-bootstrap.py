@@ -257,6 +257,64 @@ finish_recovery
         raise AssertionError('a stale RS online command must stop bundle preparation')
     command_path.write_bytes(docs['devices/pve/runbooks/ONLINE-COMMAND.txt'])
     print('PASS: stale HIS online command stops bundle preparation')
+
+    # The pre-release path requires one matching, clean, published HIA/HIS branch pair.
+    hia_candidate = 'codex/retire-rs-recovery-hia'
+    his_candidate = 'codex/retire-rs-recovery-his'
+    assert run(['git', 'switch', '-q', '-c', hia_candidate], cwd=repo).returncode == 0
+    release_status.write_text('candidate — unreleased\n\nSynthetic candidate fixture.\n')
+    assert run(['git', 'add', 'recovery/pve-recovery/RELEASE-STATUS.txt'], cwd=repo).returncode == 0
+    assert run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                'commit', '-qm', 'mark rehearsal fixture unreleased'], cwd=repo).returncode == 0
+    hia_candidate_revision = run(['git', 'rev-parse', 'HEAD'], cwd=repo).stdout.strip()
+    assert run(['git', 'update-ref', 'refs/remotes/origin/' + hia_candidate, 'HEAD'], cwd=repo).returncode == 0
+    assert run(['git', 'branch', '--set-upstream-to=origin/' + hia_candidate, hia_candidate], cwd=repo).returncode == 0
+    assert run(['git', 'switch', '-q', '-c', his_candidate], cwd=his_repo).returncode == 0
+    candidate_renderer = runpy.run_path(str(repo / 'recovery/pve-recovery/render-online-command.py'))
+    candidate_launcher_sha = hashlib.sha256((repo / 'recovery/pve-recovery/online-recovery-launcher.sh').read_bytes()).hexdigest()
+    command_path.write_text(candidate_renderer['render'](hia_candidate_revision, candidate_launcher_sha) + '\n')
+    assert run(['git', 'add', 'devices/pve/runbooks/ONLINE-COMMAND.txt'], cwd=his_repo).returncode == 0
+    assert run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                'commit', '-qm', 'pin rehearsal fixture launcher'], cwd=his_repo).returncode == 0
+    assert run(['git', 'update-ref', 'refs/remotes/origin/' + his_candidate, 'HEAD'], cwd=his_repo).returncode == 0
+    assert run(['git', 'branch', '--set-upstream-to=origin/' + his_candidate, his_candidate], cwd=his_repo).returncode == 0
+    assert scope['require_candidate_source'](repo) is None
+    scope['require_candidate_branch'](repo, hia_candidate)
+    scope['require_candidate_branch'](his_repo, his_candidate)
+    scope['require_candidate_pair'](hia_candidate, his_candidate)
+    try:
+        scope['require_candidate_pair'](hia_candidate, 'codex/unrelated-his')
+    except RuntimeError as exc:
+        assert 'matching HIA/HIS' in str(exc)
+    else:
+        raise AssertionError('mismatched candidate branches must stop rehearsal preparation')
+    rehearsal_invocation = scope['parse_invocation']([
+        str(tool), '--rehearsal-only', str(root / 'rehearsal-usb'), str(his_repo),
+        hia_candidate, his_candidate, str(package), str(root / 'restic.deb')])
+    assert rehearsal_invocation['rehearsal'] is True
+    assert rehearsal_invocation['hia_branch'] == hia_candidate
+    assert rehearsal_invocation['his_branch'] == his_candidate
+    assert scope['verified_online_command'](repo, his_repo, hia_candidate_revision) == command_path.read_bytes()
+    with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}):
+        checked_hia, _ = scope['verified_repository'](
+            repo, 'https://github.com/jaredwines/home-infrastructure-automation', hia_candidate)
+        checked_his, _ = scope['verified_repository'](
+            his_repo, 'https://github.com/jaredwines/home-infrastructure-support', his_candidate)
+    assert checked_hia == hia_candidate_revision
+    assert checked_his == run(['git', 'rev-parse', 'HEAD'], cwd=his_repo).stdout.strip()
+    with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'],
+                                 'PVE_TEST_HIA_REMOTE_HEAD': '0' * 40}):
+        try:
+            scope['verified_repository'](
+                repo, 'https://github.com/jaredwines/home-infrastructure-automation', hia_candidate)
+        except RuntimeError as exc:
+            assert 'published branch' in str(exc)
+        else:
+            raise AssertionError('stale candidate refs must stop rehearsal preparation')
+    print('PASS: rehearsal mode requires the unreleased marker and exact published paired candidate refs')
+    assert run(['git', 'switch', '-q', 'main'], cwd=repo).returncode == 0
+    assert run(['git', 'switch', '-q', 'main'], cwd=his_repo).returncode == 0
+
     public_assets = scope['recovery_assets']
     public_fixture = {}
     for asset_name, metadata in public_assets.PUBLIC_ASSETS.items():

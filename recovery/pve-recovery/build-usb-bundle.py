@@ -71,15 +71,19 @@ def put(path, data, mode):
 def canonical_origin(value):
     return value.strip().rstrip('/').removesuffix('.git').rstrip('/')
 
-def verified_repository(path, expected_origin):
+def verified_repository(path, expected_origin, expected_branch='main'):
     origin = subprocess.run(['git', 'remote', 'get-url', 'origin'], cwd=path,
                             capture_output=True, text=True, check=False)
     if origin.returncode or canonical_origin(origin.stdout) != canonical_origin(expected_origin):
         fail('Repository origin does not match the expected public source')
     branch = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=path,
                             capture_output=True, text=True, check=False)
-    if branch.returncode or branch.stdout.strip() != 'main':
-        fail('Recovery sources must be checked out on main')
+    if branch.returncode or branch.stdout.strip() != expected_branch:
+        fail('Recovery source checkout does not match the requested branch')
+    upstream_name = subprocess.run(['git', 'rev-parse', '--symbolic-full-name', '@{upstream}'], cwd=path,
+                                   capture_output=True, text=True, check=False)
+    if upstream_name.returncode or upstream_name.stdout.strip() != 'refs/remotes/origin/' + expected_branch:
+        fail('Recovery source branch must track its matching origin branch')
     revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=path,
                               capture_output=True, text=True, check=False)
     upstream = subprocess.run(['git', 'rev-parse', '@{upstream}'], cwd=path,
@@ -87,16 +91,21 @@ def verified_repository(path, expected_origin):
     if revision.returncode or upstream.returncode or revision.stdout.strip() != upstream.stdout.strip():
         fail('Recovery source checkout must match its tracked upstream')
     try:
-        published = subprocess.run(['git', 'ls-remote', '--exit-code', expected_origin, 'refs/heads/main'],
+        published_ref = 'refs/heads/' + expected_branch
+        published = subprocess.run(['git', 'ls-remote', '--exit-code', expected_origin, published_ref],
                                    cwd=path, capture_output=True, text=True, check=False, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         fail('Cannot verify the published recovery source main branch')
     published_revisions = [line.split('\t', 1)[0] for line in published.stdout.splitlines()
-                           if line.endswith('\trefs/heads/main')]
+                           if line.endswith('\t' + published_ref)]
     if published.returncode or len(published_revisions) != 1:
-        fail('Cannot verify the published recovery source main branch')
+        if expected_branch == 'main':
+            fail('Cannot verify the published recovery source main branch')
+        fail('Cannot verify the requested published recovery source branch')
     if revision.stdout.strip() != published_revisions[0]:
-        fail('Recovery source checkout does not match published main')
+        if expected_branch == 'main':
+            fail('Recovery source checkout does not match published main')
+        fail('Recovery source checkout does not match its published branch')
     status = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=path,
                             capture_output=True, text=True, check=False)
     if status.returncode or status.stdout:
@@ -111,6 +120,44 @@ def require_released_source(path):
     status_path = path / 'recovery/pve-recovery/RELEASE-STATUS.txt'
     if status_path.is_symlink() or not status_path.is_file() or status_path.read_bytes() != b'released\n':
         fail('HIA recovery source is not released; do not build recovery media')
+
+def require_candidate_source(path):
+    status_path = path / 'recovery/pve-recovery/RELEASE-STATUS.txt'
+    if status_path.is_symlink() or not status_path.is_file():
+        fail('HIA recovery candidate status is unavailable')
+    status = status_path.read_text(encoding='utf-8').splitlines()
+    if not status or status[0] != 'candidate — unreleased':
+        fail('Rehearsal media requires an explicitly unreleased HIA candidate')
+
+def require_candidate_branch(path, branch):
+    if branch == 'main' or not branch.startswith('codex/'):
+        fail('Rehearsal media requires an explicitly named codex candidate branch')
+    check = subprocess.run(['git', 'check-ref-format', '--branch', branch], cwd=path,
+                           capture_output=True, text=True, check=False)
+    if check.returncode:
+        fail('Rehearsal candidate branch name is invalid')
+
+def require_candidate_pair(hia_branch, his_branch):
+    if not hia_branch.endswith('-hia') or his_branch != hia_branch[:-3] + 'his':
+        fail('Rehearsal media requires the matching HIA/HIS candidate branch pair')
+
+def parse_invocation(argv):
+    if len(argv) > 1 and argv[1] == '--rehearsal-only':
+        if len(argv) not in (6, 7, 8):
+            fail('Usage: build-usb-bundle.py --rehearsal-only EXISTING-USB-DIRECTORY CLEAN-HIS-CHECKOUT HIA-CANDIDATE-BRANCH HIS-CANDIDATE-BRANCH [SUDO-DEB [RESTIC-DEB]]')
+        return {
+            'parent': argv[2], 'his_root': argv[3], 'hia_branch': argv[4],
+            'his_branch': argv[5], 'package': argv[6] if len(argv) >= 7 else None,
+            'restic': argv[7] if len(argv) == 8 else None, 'rehearsal': True,
+        }
+    if len(argv) not in (3, 4, 5):
+        fail('Usage: build-usb-bundle.py EXISTING-USB-DIRECTORY CLEAN-HIS-MAIN-CHECKOUT [SUDO-DEB [RESTIC-DEB]]')
+    return {
+        'parent': argv[1], 'his_root': argv[2],
+        'package': argv[3] if len(argv) >= 4 else None,
+        'restic': argv[4] if len(argv) == 5 else None,
+        'hia_branch': 'main', 'his_branch': 'main', 'rehearsal': False,
+    }
 
 def verified_online_command(source_root, his_root, revision):
     launcher_path = source_root / 'recovery/pve-recovery/online-recovery-launcher.sh'
@@ -127,25 +174,33 @@ def verified_online_command(source_root, his_root, revision):
     return expected
 
 def main():
-    if len(sys.argv) not in (3, 4, 5):
-        fail('Usage: pve-recovery-bundle EXISTING-USB-DIRECTORY CLEAN-HIS-CHECKOUT [SUDO-DEB [RESTIC-DEB]]')
-    parent = Path(sys.argv[1]).resolve(strict=True)
+    invocation = parse_invocation(sys.argv)
+    parent = Path(invocation['parent']).resolve(strict=True)
     if not parent.is_dir():
         fail('Destination must be an existing directory')
     source_root = Path(__file__).resolve().parents[2]
-    require_released_source(source_root)
-    his_root = Path(sys.argv[2]).resolve(strict=True)
+    his_root = Path(invocation['his_root']).resolve(strict=True)
     if not his_root.is_dir():
         fail('HIS source must be an existing checkout directory')
     if parent == source_root or source_root in parent.parents or parent == his_root or his_root in parent.parents:
         fail('Destination must be outside both source checkouts')
-    target = parent / 'pve-recovery'
+    if invocation['rehearsal']:
+        require_candidate_source(source_root)
+        require_candidate_branch(source_root, invocation['hia_branch'])
+        require_candidate_branch(his_root, invocation['his_branch'])
+        require_candidate_pair(invocation['hia_branch'], invocation['his_branch'])
+    else:
+        require_released_source(source_root)
+    hia_branch = invocation['hia_branch']
+    his_branch = invocation['his_branch']
+    target_name = 'pve-recovery-rehearsal' if invocation['rehearsal'] else 'pve-recovery'
+    target = parent / target_name
     if target.exists() or target.is_symlink():
-        fail('Destination pve-recovery already exists; preserve it and choose another directory')
+        fail('Destination ' + target_name + ' already exists; preserve it and choose another directory')
     revision, archive = verified_repository(
-        source_root, 'https://github.com/jaredwines/home-infrastructure-automation')
+        source_root, 'https://github.com/jaredwines/home-infrastructure-automation', hia_branch)
     his_revision, his_archive = verified_repository(
-        his_root, 'https://github.com/jaredwines/home-infrastructure-support')
+        his_root, 'https://github.com/jaredwines/home-infrastructure-support', his_branch)
     with tarfile.open(fileobj=io.BytesIO(archive), mode='r:') as tar:
         names = set(tar.getnames())
         required = {'recovery/pve-recovery/bootstrap.sh', 'recovery/pve-recovery/restore-ssh.py',
@@ -168,20 +223,29 @@ def main():
     guide = (his_root / 'devices/pve/runbooks/PVE-Recovery-Online-and-USB-Methods.md').read_bytes()
     start_here = (his_root / 'devices/pve/runbooks/START-HERE.txt').read_bytes()
     online_command = verified_online_command(source_root, his_root, revision)
-    package_source = Path(sys.argv[3]) if len(sys.argv) >= 4 else PACKAGE
+    package_source = Path(invocation['package']) if invocation['package'] else PACKAGE
     package = package_source.read_bytes()
     if hashlib.sha256(package).hexdigest() != PACKAGE_SHA256:
         fail('Cached sudo package does not match the reviewed checksum')
-    restic_source = Path(sys.argv[4]) if len(sys.argv) == 5 else RESTIC_PACKAGE
+    restic_source = Path(invocation['restic']) if invocation['restic'] else RESTIC_PACKAGE
     restic_package = restic_source.read_bytes()
     if hashlib.sha256(restic_package).hexdigest() != RESTIC_SHA256:
         fail('Restic package does not match the reviewed checksum')
     print('Destination:', target, flush=True)
+    if invocation['rehearsal']:
+        print('Purpose: unreleased candidate rehearsal media; never production recovery media', flush=True)
     print('HIA recovery source revision:', revision, flush=True)
     print('HIS operator document revision:', his_revision, flush=True)
     subprocess.run(['findmnt', '-T', str(parent), '-o', 'TARGET,SOURCE,FSTYPE'], check=True)
     print('This writes unencrypted PVE host and root SSH private keys to the selected destination.')
-    if input('Type COPY after confirming this is the intended USB: ') != 'COPY':
+    if invocation['rehearsal']:
+        print('Use only under the HIS isolated recovery rehearsal procedure on a non-production target.')
+        confirmation = 'REHEARSE'
+        prompt = 'Type REHEARSE after confirming the exact rehearsal USB and isolated target: '
+    else:
+        confirmation = 'COPY'
+        prompt = 'Type COPY after confirming this is the intended USB: '
+    if input(prompt) != confirmation:
         fail('Cancelled')
     public_assets = {}
     try:
@@ -239,6 +303,16 @@ def main():
         if public_fingerprint.stdout.split()[1] not in fingerprints:
             fail('PVE root SSH key is not in saved root authorization')
     os.mkdir(target, 0o700)
+    if invocation['rehearsal']:
+        notice = (
+            'UNRELEASED CANDIDATE — ISOLATED REHEARSAL ONLY\n\n'
+            'This bundle contains real recovery credentials and is not an operational release. '
+            'Use it only for the separately authorized HIS recovery rehearsal on a verified '
+            'non-production replacement target, following the current RS recovery safety '
+            'conditions and the HIS candidate procedure. Do not use it for production recovery. '
+            'Keep, return, or destroy the media only as the applicable recovery procedure directs.\n'
+        )
+        put(target / 'REHEARSAL-ONLY.txt', notice.encode(), 0o600)
     for folder in ('keys', 'keys/pve-host', 'keys/authorized', 'packages'):
         os.mkdir(target / folder, 0o700)
     for user in USERS:
@@ -264,7 +338,11 @@ def main():
     put(target / 'ONLINE-COMMAND.txt', online_command, 0o600)
     put(target / 'home-infrastructure-automation.tar', archive, 0o600)
     put(target / 'home-infrastructure-support.tar', his_archive, 0o600)
-    manifest = (f'HIA recovery source commit: {revision}\n'
+    purpose = 'unreleased isolated rehearsal only' if invocation['rehearsal'] else 'released recovery media'
+    manifest = (f'Bundle purpose: {purpose}\n'
+                f'HIA source branch: {hia_branch}\n'
+                f'HIS source branch: {his_branch}\n'
+                f'HIA recovery source commit: {revision}\n'
                 f'HIA recovery source SHA-256: {hashlib.sha256(archive).hexdigest()}\n'
                 f'HIS operator document commit: {his_revision}\n'
                 f'HIS operator document SHA-256: {hashlib.sha256(his_archive).hexdigest()}\n')
