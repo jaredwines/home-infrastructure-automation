@@ -374,6 +374,29 @@ finish_recovery
     assert (bundle / 'packages' / scope['RESTIC_PACKAGE'].name).read_bytes() == restic_package.read_bytes()
     print('PASS: complete bundle contains verified synthetic root SSH recovery inputs')
 
+    # Exercise the rehearsal mode only with synthetic keys, packages, and a temporary directory.
+    rehearsal_dest = root / 'synthetic-rehearsal'
+    rehearsal_dest.mkdir()
+    assert run(['git', 'switch', '-q', hia_candidate], cwd=repo).returncode == 0
+    assert run(['git', 'switch', '-q', his_candidate], cwd=his_repo).returncode == 0
+    with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
+         patch('builtins.input', return_value='REHEARSE'), \
+         patch('sys.argv', [str(tool), '--rehearsal-only', str(rehearsal_dest), str(his_repo),
+                            hia_candidate, his_candidate, str(package), str(restic_package)]):
+        main()
+    rehearsal_bundle = rehearsal_dest / 'pve-recovery-rehearsal'
+    assert (rehearsal_bundle / 'REHEARSAL-ONLY.txt').is_file()
+    assert 'UNRELEASED CANDIDATE' in (rehearsal_bundle / 'REHEARSAL-ONLY.txt').read_text()
+    rehearsal_manifest = (rehearsal_bundle / 'SOURCE-MANIFEST.txt').read_text()
+    assert 'Bundle purpose: unreleased isolated rehearsal only' in rehearsal_manifest
+    assert 'HIA source branch: ' + hia_candidate in rehearsal_manifest
+    assert 'HIS source branch: ' + his_candidate in rehearsal_manifest
+    assert (rehearsal_bundle / 'ssh-recovery/root/id_rsa').read_bytes() == keys['rsa'][0]
+    assert not (rehearsal_dest / 'pve-recovery').exists()
+    assert run(['git', 'switch', '-q', 'main'], cwd=repo).returncode == 0
+    assert run(['git', 'switch', '-q', 'main'], cwd=his_repo).returncode == 0
+    print('PASS: rehearsal mode writes only a distinct, marked synthetic bundle after REHEARSE confirmation')
+
     bad_restic = root / 'bad-restic.deb'
     bad_restic.write_bytes(b'wrong package')
     dest_bad = root / 'bad-restic'
