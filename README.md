@@ -2,6 +2,10 @@
 
 HIA is the Ansible project for Gateway, NAS, and PVE. Rotom runs the Ansible CLI from the pinned `ghcr.io/ansible-community/community-ee-minimal` container defined in Home Infrastructure Compose (HIC), the renamed Rotom Compose repository. Ansible is not installed on the Rotom host. Semaphore UI is a separate pinned container in that same Compose definition and provides the optional web interface. Neither container uses a Dockerfile or Builder, and neither has a Docker socket.
 
+## RS retirement and future recovery
+
+RS is deprecated as an operating authority. Its PVE recovery material is unverified historical source material that may inform future HIA Ansible recovery playbooks. PVE recovery verification or rehearsal is not required for RS retirement. HIA's current recovery entry point remains fail-closed and is not a validated recovery capability; future Ansible work must define an independent control node and any PVE installation or first-boot media still needed.
+
 ## Repository structure
 
 ```text

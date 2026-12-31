@@ -9,3 +9,8 @@ The recovery entry point in `playbooks/recover-infrastructure.yml` remains fail-
 Before HIA can become the recovery source, migrate the release boundary and HIS-owned operator documents together. Review the source pin, archive layout, launcher URL and checksum, bootstrap inputs, package pins, test fixtures, and offline media process. Validate the full flow in isolated recovery hardware before changing production recovery references or media.
 
 See `../../tests/pve-recovery/` for synthetic tests. Those tests use synthetic credentials and source documents; passing them does not establish real online recovery, USB recovery, or fresh-hardware readiness.
+
+
+## Status after RS deprecation
+
+This staged source remains an unverified historical baseline, not a current recovery capability. The owner intends to use it as input for future HIA Ansible recovery playbooks. PVE verification and rehearsal are not required to retire RS. The Ansible recovery entry point remains fail-closed until separately designed and implemented; preserve any boot or installation media needed to bring PVE within reach of the independent control node.
