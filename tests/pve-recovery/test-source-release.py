@@ -13,12 +13,12 @@ m = runpy.run_path(str(TOOLING / 'verify-source-release.py'))
 stage, required = m['stage'], m['REQUIRED']
 
 
-def make_archive(path, extra=()):
+def make_archive(path, extra=(), release_status=b'released\n'):
     with tarfile.open(path, 'w:gz') as tar:
         root = tarfile.TarInfo('release'); root.type = tarfile.DIRTYPE
         tar.addfile(root)
         for name in sorted(required):
-            data = ('synthetic ' + name).encode()
+            data = release_status if name == 'recovery/pve-recovery/RELEASE-STATUS.txt' else ('synthetic ' + name).encode()
             member = tarfile.TarInfo('release/' + name); member.size = len(data)
             tar.addfile(member, io.BytesIO(data))
         for member, data in extra:
@@ -39,11 +39,15 @@ with tempfile.TemporaryDirectory(prefix='source-release-test-') as temp:
     root = Path(temp); root.chmod(0o700)
     archive = root / 'source.tar.gz'; make_archive(archive)
     rejects(lambda: stage(archive, '0' * 64, root))
-    assert not (root / 'rotom-support-source').exists()
+    assert not (root / 'home-infrastructure-automation-source').exists()
     target = stage(archive, checksum(archive), root)
     assert (target / sorted(required)[0]).is_file()
     rejects(lambda: stage(archive, checksum(archive), root))
     second = root / 'second'; second.mkdir(mode=0o700)
+    make_archive(archive, release_status=b'candidate - unreleased\n')
+    rejects(lambda: stage(archive, checksum(archive), second))
+    assert not (second / 'home-infrastructure-automation-source').exists()
+    make_archive(archive)
     link = tarfile.TarInfo('release/bad-link'); link.type = tarfile.SYMTYPE; link.linkname = '../../outside'
     make_archive(archive, [(link, None)])
     rejects(lambda: stage(archive, checksum(archive), second))
@@ -53,5 +57,5 @@ with tempfile.TemporaryDirectory(prefix='source-release-test-') as temp:
     duplicate = tarfile.TarInfo('release/' + sorted(required)[0]); duplicate.size = 1
     make_archive(archive, [(duplicate, b'x')])
     rejects(lambda: stage(archive, checksum(archive), second))
-    assert not (second / 'rotom-support-source').exists()
+    assert not (second / 'home-infrastructure-automation-source').exists()
 print('SOURCE RELEASE VERIFICATION TESTS: PASS')

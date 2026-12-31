@@ -20,7 +20,7 @@ ASSETS = {
     'pve-zsh-setup': 'pve-zsh-setup',
     'recovery-assets.py': 'recovery-assets.py',
     'README.md': 'README.md',
-    'rotom-support.tar': 'rotom-support.tar',
+    'home-infrastructure-automation.tar': 'home-infrastructure-automation.tar',
     'packages/sudo_1.9.16p2-3+deb13u5_amd64.deb': 'packages/sudo_1.9.16p2-3+deb13u5_amd64.deb',
     'packages/restic_0.18.0-1+b4_amd64.deb': 'packages/restic_0.18.0-1+b4_amd64.deb',
     'pve-host-snapshot/' + host.ARCHIVE: 'pve-host-snapshot/' + host.ARCHIVE,

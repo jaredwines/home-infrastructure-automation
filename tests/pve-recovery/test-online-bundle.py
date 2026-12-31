@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='pve-online-test-') as temp:
     scope['check_environment'] = lambda parent: None
     def fake_verify(archive, checksum, work):
         source = work / 'source'; source.mkdir(mode=0o700)
-        tools = source / 'internals/tooling/pve-recovery'; tools.parent.mkdir(parents=True)
+        tools = source / 'recovery/pve-recovery'; tools.parent.mkdir(parents=True)
         shutil.copytree(TOOLING, tools, ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         guide = source / 'guide'; guide.mkdir(); (guide / 'PVE-Recovery-Online-and-USB-Methods.md').write_text('synthetic guide')
         return source

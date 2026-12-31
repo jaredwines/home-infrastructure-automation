@@ -1,11 +1,11 @@
-# PVE recovery source mirror
+# PVE recovery candidate
 
-This directory stages the PVE recovery implementation based on Rotom Support (RS) commit `383206014d30f65c27d73e668dc1061bf2973182`. It provides a reviewable first migration step for the HIA recovery tree.
+This is a candidate migration of the PVE recovery implementation into HIA's `recovery/pve-recovery/` tree. The implementation baseline is RS commit `383206014d30f65c27d73e668dc1061bf2973182`; the current RS release and operator procedure remain authoritative until the migration gates pass.
 
-This is a dormant source mirror. RS remains the source used by the current online recovery launcher, source verifier, USB builder, and operator release. Several tools deliberately read files from the RS release layout and include the operator handouts maintained there. Do not run these tools from this HIA copy, build a recovery bundle, start a recovery, or update recovery media from it.
+The proposed release layout separates owners: HIA supplies the recovery code and its source archive; HIS supplies the operator guide, checklist, online command, and disaster-recovery procedure. HIS's current handouts remain staged RS procedures and have not yet been rewritten and reviewed for this HIA release workflow. The USB builder requires clean, current `main` checkouts from both repositories and records both commit IDs and archive checksums in `SOURCE-MANIFEST.txt`.
 
-The recovery entry point in `playbooks/recover-infrastructure.yml` remains fail-closed and the recovery inventory remains empty. The existing RS release and recovery USB are unchanged. Recovery instructions and human-facing recovery procedures belong in HIS; this source mirror does not establish a new operator workflow.
+Before it can create a bundle, the USB builder also requires HIS `ONLINE-COMMAND.txt` to exactly match the command rendered for the verified HIA launcher commit and SHA-256. The current RS-pinned command intentionally does not pass this check.
 
-Before HIA can become the recovery source, migrate the release boundary and HIS-owned operator documents together. Review the source pin, archive layout, launcher URL and checksum, bootstrap inputs, package pins, test fixtures, and offline media process. Validate the full flow in isolated recovery hardware before changing production recovery references or media.
+`RELEASE-STATUS.txt` is deliberately `candidate — unreleased`. The online launcher stops before network access, source verification refuses the candidate, and the USB builder refuses to create media. Do not run recovery or build a recovery bundle from this branch.
 
-See `../../tests/pve-recovery/` for synthetic tests. Those tests use synthetic credentials and source documents; passing them does not establish real online recovery, USB recovery, or fresh-hardware readiness.
+HIA's recovery playbook remains fail-closed and the recovery inventory remains empty. Synthetic tests verify candidate code behavior only; they do not establish a usable release, verified media, real online handoff, or fresh-hardware readiness.

@@ -1,4 +1,5 @@
-Source repository: https://github.com/jaredwines/rotom-support
+Original source repository: https://github.com/jaredwines/rotom-support
 Source commit: 383206014d30f65c27d73e668dc1061bf2973182
-Source path: internals/tooling/pve-recovery/
-Migration state: dormant mirror; current recovery release remains RS
+Original source path: internals/tooling/pve-recovery/
+HIA candidate path: recovery/pve-recovery/
+Migration state: candidate; current recovery release remains RS

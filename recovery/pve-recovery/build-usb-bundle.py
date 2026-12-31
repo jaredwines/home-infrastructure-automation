@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -67,46 +68,117 @@ def put(path, data, mode):
     if path.read_bytes() != data:
         fail('Verification failed for ' + str(path))
 
+def canonical_origin(value):
+    return value.strip().rstrip('/').removesuffix('.git').rstrip('/')
+
+def verified_repository(path, expected_origin):
+    origin = subprocess.run(['git', 'remote', 'get-url', 'origin'], cwd=path,
+                            capture_output=True, text=True, check=False)
+    if origin.returncode or canonical_origin(origin.stdout) != canonical_origin(expected_origin):
+        fail('Repository origin does not match the expected public source')
+    branch = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=path,
+                            capture_output=True, text=True, check=False)
+    if branch.returncode or branch.stdout.strip() != 'main':
+        fail('Recovery sources must be checked out on main')
+    revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=path,
+                              capture_output=True, text=True, check=False)
+    upstream = subprocess.run(['git', 'rev-parse', '@{upstream}'], cwd=path,
+                              capture_output=True, text=True, check=False)
+    if revision.returncode or upstream.returncode or revision.stdout.strip() != upstream.stdout.strip():
+        fail('Recovery source checkout must match its tracked upstream')
+    try:
+        published = subprocess.run(['git', 'ls-remote', '--exit-code', expected_origin, 'refs/heads/main'],
+                                   cwd=path, capture_output=True, text=True, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        fail('Cannot verify the published recovery source main branch')
+    published_revisions = [line.split('\t', 1)[0] for line in published.stdout.splitlines()
+                           if line.endswith('\trefs/heads/main')]
+    if published.returncode or len(published_revisions) != 1:
+        fail('Cannot verify the published recovery source main branch')
+    if revision.stdout.strip() != published_revisions[0]:
+        fail('Recovery source checkout does not match published main')
+    status = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=path,
+                            capture_output=True, text=True, check=False)
+    if status.returncode or status.stdout:
+        fail('Recovery source checkout must be clean')
+    archive = subprocess.run(['git', 'archive', '--format=tar', 'HEAD'], cwd=path,
+                             capture_output=True, check=False)
+    if archive.returncode:
+        fail('Cannot archive the verified recovery source')
+    return revision.stdout.strip(), archive.stdout
+
+def require_released_source(path):
+    status_path = path / 'recovery/pve-recovery/RELEASE-STATUS.txt'
+    if status_path.is_symlink() or not status_path.is_file() or status_path.read_bytes() != b'released\n':
+        fail('HIA recovery source is not released; do not build recovery media')
+
+def verified_online_command(source_root, his_root, revision):
+    launcher_path = source_root / 'recovery/pve-recovery/online-recovery-launcher.sh'
+    renderer_path = source_root / 'recovery/pve-recovery/render-online-command.py'
+    command_path = his_root / 'devices/pve/runbooks/ONLINE-COMMAND.txt'
+    for path in (launcher_path, renderer_path, command_path):
+        if path.is_symlink() or not path.is_file():
+            fail('Recovery online command inputs must be regular files')
+    renderer = runpy.run_path(str(renderer_path))
+    launcher_sha = hashlib.sha256(launcher_path.read_bytes()).hexdigest()
+    expected = (renderer['render'](revision, launcher_sha) + '\n').encode()
+    if command_path.read_bytes() != expected:
+        fail('HIS ONLINE-COMMAND.txt does not pin the verified HIA recovery launcher')
+    return expected
+
 def main():
-    if len(sys.argv) not in (2, 3, 4):
-        fail('Usage: pve-recovery-bundle EXISTING-USB-DIRECTORY [SUDO-DEB [RESTIC-DEB]]')
+    if len(sys.argv) not in (3, 4, 5):
+        fail('Usage: pve-recovery-bundle EXISTING-USB-DIRECTORY CLEAN-HIS-CHECKOUT [SUDO-DEB [RESTIC-DEB]]')
     parent = Path(sys.argv[1]).resolve(strict=True)
     if not parent.is_dir():
         fail('Destination must be an existing directory')
-    source_root = Path(__file__).resolve().parents[3]
-    if parent == source_root or source_root in parent.parents:
-        fail('Destination must be outside the Rotom Support checkout')
+    source_root = Path(__file__).resolve().parents[2]
+    require_released_source(source_root)
+    his_root = Path(sys.argv[2]).resolve(strict=True)
+    if not his_root.is_dir():
+        fail('HIS source must be an existing checkout directory')
+    if parent == source_root or source_root in parent.parents or parent == his_root or his_root in parent.parents:
+        fail('Destination must be outside both source checkouts')
     target = parent / 'pve-recovery'
     if target.exists() or target.is_symlink():
         fail('Destination pve-recovery already exists; preserve it and choose another directory')
-    status = subprocess.run(['rs', 'status'], cwd=source_root, capture_output=True, text=True, check=False)
-    if status.returncode or 'Working tree: clean' not in status.stdout:
-        fail('Rotom Support must be clean before preparing the recovery bundle')
-    revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=source_root, capture_output=True, text=True, check=True).stdout.strip()
-    archive = subprocess.run(['git', 'archive', '--format=tar', 'HEAD'], cwd=source_root, capture_output=True, check=True).stdout
+    revision, archive = verified_repository(
+        source_root, 'https://github.com/jaredwines/home-infrastructure-automation')
+    his_revision, his_archive = verified_repository(
+        his_root, 'https://github.com/jaredwines/home-infrastructure-support')
     with tarfile.open(fileobj=io.BytesIO(archive), mode='r:') as tar:
         names = set(tar.getnames())
-        required = {'internals/tooling/pve-recovery/bootstrap.sh', 'internals/tooling/pve-recovery/restore-ssh.py',
-                    'internals/tooling/pve-recovery/restore-host.py',
-                    'internals/tooling/pve-recovery/setup-zsh.py', 'internals/tooling/pve-recovery/recovery-assets.py',
-                    'internals/tooling/pve-recovery/START-HERE.txt',
-                    'guide/PVE-Recovery-Online-and-USB-Methods.md', 'guide/PVE-and-Rotom-Total-Loss-Recovery.md'}
+        required = {'recovery/pve-recovery/bootstrap.sh', 'recovery/pve-recovery/restore-ssh.py',
+                    'recovery/pve-recovery/restore-host.py', 'recovery/pve-recovery/setup-zsh.py',
+                    'recovery/pve-recovery/recovery-assets.py', 'recovery/pve-recovery/README.md',
+                    'recovery/pve-recovery/online-recovery-launcher.sh',
+                    'recovery/pve-recovery/render-online-command.py'}
         if not required.issubset(names):
-            fail('Committed RS revision lacks required bootstrap files')
-    bootstrap = (source_root / 'internals/tooling/pve-recovery/bootstrap.sh').read_bytes()
-    ssh_helper = (source_root / 'internals/tooling/pve-recovery/restore-ssh.py').read_bytes()
-    host_helper = (source_root / 'internals/tooling/pve-recovery/restore-host.py').read_bytes()
-    guide = (source_root / 'guide/PVE-Recovery-Online-and-USB-Methods.md').read_bytes()
-    package_source = Path(sys.argv[2]) if len(sys.argv) >= 3 else PACKAGE
+            fail('Committed HIA revision lacks required recovery files')
+    with tarfile.open(fileobj=io.BytesIO(his_archive), mode='r:') as tar:
+        his_names = set(tar.getnames())
+        required_his = {'devices/pve/runbooks/PVE-Recovery-Online-and-USB-Methods.md',
+                        'devices/pve/runbooks/START-HERE.txt', 'devices/pve/runbooks/ONLINE-COMMAND.txt',
+                        'runbooks/disaster-recovery.md'}
+        if not required_his.issubset(his_names):
+            fail('Committed HIS revision lacks required offline recovery documents')
+    bootstrap = (source_root / 'recovery/pve-recovery/bootstrap.sh').read_bytes()
+    ssh_helper = (source_root / 'recovery/pve-recovery/restore-ssh.py').read_bytes()
+    host_helper = (source_root / 'recovery/pve-recovery/restore-host.py').read_bytes()
+    guide = (his_root / 'devices/pve/runbooks/PVE-Recovery-Online-and-USB-Methods.md').read_bytes()
+    start_here = (his_root / 'devices/pve/runbooks/START-HERE.txt').read_bytes()
+    online_command = verified_online_command(source_root, his_root, revision)
+    package_source = Path(sys.argv[3]) if len(sys.argv) >= 4 else PACKAGE
     package = package_source.read_bytes()
     if hashlib.sha256(package).hexdigest() != PACKAGE_SHA256:
         fail('Cached sudo package does not match the reviewed checksum')
-    restic_source = Path(sys.argv[3]) if len(sys.argv) == 4 else RESTIC_PACKAGE
+    restic_source = Path(sys.argv[4]) if len(sys.argv) == 5 else RESTIC_PACKAGE
     restic_package = restic_source.read_bytes()
     if hashlib.sha256(restic_package).hexdigest() != RESTIC_SHA256:
         fail('Restic package does not match the reviewed checksum')
     print('Destination:', target, flush=True)
-    print('Rotom Support revision:', revision, flush=True)
+    print('HIA recovery source revision:', revision, flush=True)
+    print('HIS operator document revision:', his_revision, flush=True)
     subprocess.run(['findmnt', '-T', str(parent), '-o', 'TARGET,SOURCE,FSTYPE'], check=True)
     print('This writes unencrypted PVE host and root SSH private keys to the selected destination.')
     if input('Type COPY after confirming this is the intended USB: ') != 'COPY':
@@ -185,11 +257,18 @@ def main():
     put(target / 'pve-bootstrap', bootstrap, 0o700)
     put(target / 'pve-ssh-recovery', ssh_helper, 0o700)
     put(target / 'pve-host-recovery', host_helper, 0o700)
-    put(target / 'pve-zsh-setup', (source_root / 'internals/tooling/pve-recovery/setup-zsh.py').read_bytes(), 0o700)
-    put(target / 'recovery-assets.py', (source_root / 'internals/tooling/pve-recovery/recovery-assets.py').read_bytes(), 0o600)
+    put(target / 'pve-zsh-setup', (source_root / 'recovery/pve-recovery/setup-zsh.py').read_bytes(), 0o700)
+    put(target / 'recovery-assets.py', (source_root / 'recovery/pve-recovery/recovery-assets.py').read_bytes(), 0o600)
     put(target / 'README.md', guide, 0o600)
-    put(target / 'START-HERE.txt', (source_root / 'internals/tooling/pve-recovery/START-HERE.txt').read_bytes(), 0o600)
-    put(target / 'rotom-support.tar', archive, 0o600)
+    put(target / 'START-HERE.txt', start_here, 0o600)
+    put(target / 'ONLINE-COMMAND.txt', online_command, 0o600)
+    put(target / 'home-infrastructure-automation.tar', archive, 0o600)
+    put(target / 'home-infrastructure-support.tar', his_archive, 0o600)
+    manifest = (f'HIA recovery source commit: {revision}\n'
+                f'HIA recovery source SHA-256: {hashlib.sha256(archive).hexdigest()}\n'
+                f'HIS operator document commit: {his_revision}\n'
+                f'HIS operator document SHA-256: {hashlib.sha256(his_archive).hexdigest()}\n')
+    put(target / 'SOURCE-MANIFEST.txt', manifest.encode(), 0o600)
     put(target / 'packages' / PACKAGE.name, package, 0o600)
     put(target / 'packages' / RESTIC_PACKAGE.name, restic_package, 0o600)
     for name, data in public_assets.items():

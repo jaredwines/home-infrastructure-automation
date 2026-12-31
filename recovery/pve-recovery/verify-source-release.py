@@ -16,16 +16,15 @@ import tarfile
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_EXPANDED = 100 * 1024 * 1024
 REQUIRED = {
-    'internals/tooling/pve-recovery/bootstrap.sh',
-    'internals/tooling/pve-recovery/restore-ssh.py',
-    'internals/tooling/pve-recovery/restore-host.py',
-    'internals/tooling/pve-recovery/prepare-bitwarden-inputs.py',
-    'internals/tooling/pve-recovery/assemble-host-archive.py',
-    'internals/tooling/pve-recovery/assemble-recovery-bundle.py',
-    'internals/tooling/pve-recovery/recovery-assets.py',
-    'internals/tooling/pve-recovery/setup-zsh.py',
-    'guide/PVE-Recovery-Online-and-USB-Methods.md',
-    'guide/PVE-and-Rotom-Total-Loss-Recovery.md',
+    'recovery/pve-recovery/RELEASE-STATUS.txt',
+    'recovery/pve-recovery/bootstrap.sh',
+    'recovery/pve-recovery/restore-ssh.py',
+    'recovery/pve-recovery/restore-host.py',
+    'recovery/pve-recovery/prepare-bitwarden-inputs.py',
+    'recovery/pve-recovery/assemble-host-archive.py',
+    'recovery/pve-recovery/assemble-recovery-bundle.py',
+    'recovery/pve-recovery/recovery-assets.py',
+    'recovery/pve-recovery/setup-zsh.py',
 }
 
 
@@ -80,7 +79,9 @@ def stage(archive_path, expected, parent):
             files[rel] = (content, bool(member.mode & 0o111))
     if not REQUIRED.issubset(files):
         raise RuntimeError('Source archive lacks required recovery files')
-    target = parent / 'rotom-support-source'
+    if files['recovery/pve-recovery/RELEASE-STATUS.txt'][0] != b'released\n':
+        raise RuntimeError('HIA recovery source is not a released candidate')
+    target = parent / 'home-infrastructure-automation-source'
     target.mkdir(mode=0o700)
     try:
         for name, (content, executable) in files.items():

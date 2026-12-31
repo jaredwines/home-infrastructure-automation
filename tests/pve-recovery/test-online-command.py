@@ -40,6 +40,7 @@ cp "$PVE_TEST_LAUNCHER" "$out"
     assert bad.returncode and not marker.exists(), 'unverified launcher was executed'
 
 rendered = render('a' * 40, 'b' * 64)
-assert 'raw.githubusercontent.com/jaredwines/rotom-support/' in rendered
+assert 'raw.githubusercontent.com/jaredwines/home-infrastructure-automation/' in rendered
+assert '/recovery/pve-recovery/online-recovery-launcher.sh' in rendered
 assert 'b' * 64 in rendered
 print('ONLINE COMMAND SYNTHETIC TEST: PASS')

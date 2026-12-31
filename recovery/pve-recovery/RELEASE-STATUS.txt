@@ -1,0 +1,3 @@
+candidate — unreleased
+
+Do not use this source for online recovery or build recovery media. The current RS release remains the recovery reference until HIA packaging, recovery-media verification, and the fresh-hardware rehearsal pass.

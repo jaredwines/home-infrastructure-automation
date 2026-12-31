@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='pve-setup-test-') as temp:
     scope['shutil'].which = lambda name: '/usr/bin/' + name
     scope['tempfile'].mkdtemp = lambda prefix, dir: original_mkdtemp(prefix=prefix, dir=root)
     def fake_stage(archive, checksum, work):
-        source = work / 'verified-source'; tools = source / 'internals/tooling/pve-recovery'; tools.parent.mkdir(parents=True)
+        source = work / 'verified-source'; tools = source / 'recovery/pve-recovery'; tools.parent.mkdir(parents=True)
         shutil.copytree(TOOLING, tools, ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         return source
     scope['online'].verify.stage = fake_stage

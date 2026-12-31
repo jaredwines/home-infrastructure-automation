@@ -117,7 +117,7 @@ def prepare(parent, source_archive, expected_sha, nas_mount=None, local_host_arc
     with tempfile.TemporaryDirectory(prefix='pve-online-', dir=parent) as temp:
         work = Path(temp)
         source = verify.stage(source_archive, expected_sha, work)
-        source_tools = source / 'internals/tooling/pve-recovery'
+        source_tools = source / 'recovery/pve-recovery'
         # The executing candidate and its dependencies must be from that verified release.
         for name in ('prepare-online-bundle.py', 'verify-source-release.py', 'prepare-bitwarden-inputs.py',
                      'assemble-host-archive.py', 'assemble-recovery-bundle.py', 'recovery-assets.py',
@@ -129,8 +129,8 @@ def prepare(parent, source_archive, expected_sha, nas_mount=None, local_host_arc
                                     ('pve-host-recovery', 'restore-host.py'), ('pve-zsh-setup', 'setup-zsh.py')):
             shutil.copyfile(source_tools / source_name, assets / output)
         shutil.copyfile(source_tools / 'recovery-assets.py', assets / 'recovery-assets.py')
-        shutil.copyfile(source / 'guide/PVE-Recovery-Online-and-USB-Methods.md', assets / 'README.md')
-        with tarfile.open(assets / 'rotom-support.tar', 'w') as archive:
+        shutil.copyfile(source / 'recovery/pve-recovery/README.md', assets / 'README.md')
+        with tarfile.open(assets / 'home-infrastructure-automation.tar', 'w') as archive:
             for path in sorted(source.rglob('*')):
                 if path.is_symlink():
                     raise RuntimeError('Verified source unexpectedly contains a symlink')

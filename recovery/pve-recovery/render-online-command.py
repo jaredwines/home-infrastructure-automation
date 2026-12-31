@@ -10,8 +10,8 @@ def render(revision, digest):
         raise ValueError('Use the complete lowercase 40-character launcher commit ID')
     if not re.fullmatch(r'[0-9a-f]{64}', digest):
         raise ValueError('Use the independently verified lowercase launcher SHA-256')
-    url = ('https://raw.githubusercontent.com/jaredwines/rotom-support/' + revision
-           + '/internals/tooling/pve-recovery/online-recovery-launcher.sh')
+    url = ('https://raw.githubusercontent.com/jaredwines/home-infrastructure-automation/' + revision
+           + '/recovery/pve-recovery/online-recovery-launcher.sh')
     script = '''set -euo pipefail
 umask 077
 work=$(mktemp -d)

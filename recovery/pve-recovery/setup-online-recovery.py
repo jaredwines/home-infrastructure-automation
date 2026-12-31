@@ -96,7 +96,7 @@ def setup(source_archive, expected, confirm=True, source_mode=None, local_host_a
         workspace_attempted = True
         command(['mount', '-t', 'tmpfs', '-o', 'rw,exec,nosuid,nodev,mode=0700,size=1G', 'tmpfs', str(work)])
         source = online.verify.stage(source_archive, expected, work)
-        tools = source / 'internals/tooling/pve-recovery'
+        tools = source / 'recovery/pve-recovery'
         for name in ('setup-online-recovery.py', 'prepare-online-bundle.py', 'verify-source-release.py',
                      'prepare-bitwarden-inputs.py', 'assemble-host-archive.py', 'assemble-recovery-bundle.py',
                      'restore-host.py', 'restore-ssh.py', 'bootstrap.sh'):

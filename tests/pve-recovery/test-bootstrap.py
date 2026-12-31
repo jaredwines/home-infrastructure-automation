@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline negative-path checks; integration recovery evidence is in the guide."""
 from pathlib import Path
+import hashlib
 import os
 import shutil
 import subprocess
@@ -19,53 +20,103 @@ def run(args, **kwargs):
 
 with tempfile.TemporaryDirectory(prefix='pve-bootstrap-test-') as name:
     root = Path(name)
-    repo, dest, bin_dir = root / 'repo', root / 'destination', root / 'bin'
-    for path in (repo / 'internals/tooling/pve-recovery', repo / 'guide', dest, bin_dir):
+    repo, his_repo, dest, bin_dir = root / 'repo', root / 'his', root / 'destination', root / 'bin'
+    for path in (repo / 'recovery/pve-recovery', his_repo / 'devices/pve/runbooks',
+                 his_repo / 'runbooks', dest, bin_dir):
         path.mkdir(parents=True)
     implementation = ('bootstrap.sh', 'build-usb-bundle.py', 'restore-ssh.py',
-                      'restore-host.py', 'setup-zsh.py', 'recovery-assets.py')
+                      'restore-host.py', 'setup-zsh.py', 'recovery-assets.py', 'README.md',
+                      'online-recovery-launcher.sh', 'render-online-command.py')
     for name in implementation:
-        shutil.copy2(TOOLING / name, repo / 'internals/tooling/pve-recovery' / name)
+        shutil.copy2(TOOLING / name, repo / 'recovery/pve-recovery' / name)
+    shutil.copy2(SOURCE / '.gitignore', repo / '.gitignore')
+    (repo / 'recovery/pve-recovery/RELEASE-STATUS.txt').write_text('released\n')
     docs = {
-        'internals/tooling/pve-recovery/START-HERE.txt': b'Synthetic recovery handout fixture.\n',
-        'guide/PVE-Recovery-Online-and-USB-Methods.md': b'# Synthetic recovery guide fixture\n',
-        'guide/PVE-and-Rotom-Total-Loss-Recovery.md': b'# Synthetic total-loss guide fixture\n',
+        'devices/pve/runbooks/START-HERE.txt': b'Synthetic recovery handout fixture.\n',
+        'devices/pve/runbooks/PVE-Recovery-Online-and-USB-Methods.md': b'# Synthetic recovery guide fixture\n',
+        'runbooks/disaster-recovery.md': b'# Synthetic total-loss guide fixture\n',
     }
-    for path, data in docs.items():
-        (repo / path).write_bytes(data)
     for args in (['git', 'init', '-q'], ['git', 'add', '.'],
                  ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                   'commit', '-qm', 'fixture']):
         assert run(args, cwd=repo).returncode == 0
-    rs = bin_dir / 'rs'
-    rs.write_text('#!/bin/sh\nprintf "Working tree: clean\\n"\n')
-    rs.chmod(0o755)
+    assert run(['git', 'branch', '-M', 'main'], cwd=repo).returncode == 0
+    assert run(['git', 'remote', 'add', 'origin', 'https://github.com/jaredwines/home-infrastructure-automation.git'], cwd=repo).returncode == 0
+    assert run(['git', 'update-ref', 'refs/remotes/origin/main', 'HEAD'], cwd=repo).returncode == 0
+    assert run(['git', 'branch', '--set-upstream-to=origin/main', 'main'], cwd=repo).returncode == 0
+    hia_revision = run(['git', 'rev-parse', 'HEAD'], cwd=repo).stdout.strip()
+    renderer = runpy.run_path(str(repo / 'recovery/pve-recovery/render-online-command.py'))
+    launcher_sha = hashlib.sha256((repo / 'recovery/pve-recovery/online-recovery-launcher.sh').read_bytes()).hexdigest()
+    docs['devices/pve/runbooks/ONLINE-COMMAND.txt'] = (renderer['render'](hia_revision, launcher_sha) + '\n').encode()
+    for path, data in docs.items():
+        (his_repo / path).write_bytes(data)
+    for args in (['git', 'init', '-q'], ['git', 'add', '.'],
+                 ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                  'commit', '-qm', 'fixture']):
+        assert run(args, cwd=his_repo).returncode == 0
+    assert run(['git', 'branch', '-M', 'main'], cwd=his_repo).returncode == 0
+    assert run(['git', 'remote', 'add', 'origin', 'https://github.com/jaredwines/home-infrastructure-support.git'], cwd=his_repo).returncode == 0
+    assert run(['git', 'update-ref', 'refs/remotes/origin/main', 'HEAD'], cwd=his_repo).returncode == 0
+    assert run(['git', 'branch', '--set-upstream-to=origin/main', 'main'], cwd=his_repo).returncode == 0
     env = os.environ.copy()
     env['PATH'] = str(bin_dir) + os.pathsep + env['PATH']
-    tool = repo / 'internals/tooling/pve-recovery/build-usb-bundle.py'
+    real_git = shutil.which('git')
+    fake_git = bin_dir / 'git'
+    fake_git.write_text(
+        '#!/usr/bin/env python3\n'
+        'import os, subprocess, sys\n'
+        'args = sys.argv[1:]\n'
+        "if args[:2] == ['ls-remote', '--exit-code']:\n"
+        '    url, ref = args[2], args[3]\n'
+        "    key = 'PVE_TEST_HIA_REMOTE_HEAD' if 'home-infrastructure-automation' in url else 'PVE_TEST_HIS_REMOTE_HEAD'\n"
+        "    revision = os.environ.get(key) or subprocess.check_output([" + repr(real_git) + ", 'rev-parse', 'HEAD'], cwd=os.getcwd(), text=True).strip()\n"
+        "    print(revision + '\\t' + ref)\n"
+        '    raise SystemExit(0)\n'
+        'os.execv(' + repr(real_git) + ', ["git", *args])\n'
+    )
+    fake_git.chmod(0o700)
+    tool = repo / 'recovery/pve-recovery/build-usb-bundle.py'
     package = root / 'bad-sudo.deb'
     package.write_bytes(b'not a package')
 
-    result = run(['python3', str(tool), str(dest), str(package)], cwd=repo, env=env)
-    assert result.returncode and 'checksum' in result.stderr and not (dest / 'pve-recovery').exists()
+    env['PVE_TEST_HIA_REMOTE_HEAD'] = '0' * 40
+    stale = root / 'stale-main'
+    stale.mkdir()
+    result = run(['python3', str(tool), str(stale), str(his_repo), str(package)], cwd=repo, env=env)
+    assert result.returncode and 'does not match published main' in result.stderr
+    assert not (stale / 'pve-recovery').exists()
+    env.pop('PVE_TEST_HIA_REMOTE_HEAD')
+    env['PVE_TEST_HIS_REMOTE_HEAD'] = '1' * 40
+    stale_his = root / 'stale-his-main'
+    stale_his.mkdir()
+    result = run(['python3', str(tool), str(stale_his), str(his_repo), str(package)], cwd=repo, env=env)
+    assert result.returncode and 'does not match published main' in result.stderr
+    assert not (stale_his / 'pve-recovery').exists()
+    env.pop('PVE_TEST_HIS_REMOTE_HEAD')
+    print('PASS: stale published HIA or HIS main stops bundle preparation')
+
+    result = run(['python3', str(tool), str(dest), str(his_repo), str(package)], cwd=repo, env=env)
+    fixture_status = run(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=repo).stdout
+    assert result.returncode and 'checksum' in result.stderr and not (dest / 'pve-recovery').exists(), result.stderr + '\n' + fixture_status
     print('PASS: invalid package stops before creating a bundle')
 
     existing = dest / 'pve-recovery'
     existing.mkdir()
     marker = existing / 'keep'
     marker.write_text('preserve')
-    result = run(['python3', str(tool), str(dest), str(package)], cwd=repo, env=env)
+    result = run(['python3', str(tool), str(dest), str(his_repo), str(package)], cwd=repo, env=env)
     assert result.returncode and marker.read_text() == 'preserve'
     print('PASS: an existing bundle is preserved')
 
-    rs.write_text('#!/bin/sh\nprintf "Working tree: DIRTY\\n"\n')
+    (repo / 'untracked').write_text('dirty source fixture')
     other = root / 'other'
     other.mkdir()
-    result = run(['python3', str(tool), str(other), str(package)], cwd=repo, env=env)
+    result = run(['python3', str(tool), str(other), str(his_repo), str(package)], cwd=repo, env=env)
     assert result.returncode and 'must be clean' in result.stderr and not (other / 'pve-recovery').exists()
-    print('PASS: a dirty RS checkout stops bundle preparation')
+    (repo / 'untracked').unlink()
+    print('PASS: a dirty HIA checkout stops bundle preparation')
 
-    result = run(['bash', str(repo / 'internals/tooling/pve-recovery/bootstrap.sh')], cwd=repo, env=env)
+    result = run(['bash', str(repo / 'recovery/pve-recovery/bootstrap.sh')], cwd=repo, env=env)
     assert result.returncode and ('Run as root' in result.stderr or 'interactive console' in result.stderr)
     print('PASS: bootstrap requires root and an interactive console')
 
@@ -179,12 +230,33 @@ finish_recovery
     print('PASS: startup and schedules require separate confirmations and optional shell setup cannot block them')
 
     # Exercise the real bundle builder with synthetic SSH identities only.
-    import hashlib
     fixture = runpy.run_path(str(tool), run_name='bundle_fixture')
     main = fixture['main']
     scope = main.__globals__
     assert scope['USERS'] == ('jared', 'fran', 'ai')
     assert scope['AUTH_SOURCE_USERS']['ai'] == 'ai'
+    release_status = repo / 'recovery/pve-recovery/RELEASE-STATUS.txt'
+    release_status.write_text('candidate - unreleased\n')
+    try:
+        scope['require_released_source'](repo)
+    except RuntimeError as exc:
+        assert 'not released' in str(exc)
+    else:
+        raise AssertionError('an unreleased HIA source must stop bundle preparation')
+    release_status.write_text('released\n')
+    print('PASS: unreleased HIA status stops bundle preparation')
+    command_path = his_repo / 'devices/pve/runbooks/ONLINE-COMMAND.txt'
+    verified_command = scope['verified_online_command'](repo, his_repo, hia_revision)
+    assert verified_command == docs['devices/pve/runbooks/ONLINE-COMMAND.txt']
+    command_path.write_text('stale RS online command fixture\n')
+    try:
+        scope['verified_online_command'](repo, his_repo, hia_revision)
+    except RuntimeError as exc:
+        assert 'does not pin the verified HIA recovery launcher' in str(exc)
+    else:
+        raise AssertionError('a stale RS online command must stop bundle preparation')
+    command_path.write_bytes(docs['devices/pve/runbooks/ONLINE-COMMAND.txt'])
+    print('PASS: stale HIS online command stops bundle preparation')
     public_assets = scope['recovery_assets']
     public_fixture = {}
     for asset_name, metadata in public_assets.PUBLIC_ASSETS.items():
@@ -212,7 +284,6 @@ finish_recovery
     for user in scope['USERS']:
         source_user = scope['AUTH_SOURCE_USERS'][user]
         recovery['/ssh/pve/users/' + source_user + '/authorized_keys'] = {'authorized_keys': auth_line}
-    rs.write_text('#!/bin/sh\nprintf "Working tree: clean\\n"\n')
     package.write_bytes(b'synthetic package')
     restic_package = root / 'synthetic-restic.deb'
     restic_package.write_bytes(b'synthetic restic package')
@@ -223,7 +294,7 @@ finish_recovery
     dest2.mkdir()
     with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
          patch('builtins.input', return_value='COPY'), \
-         patch('sys.argv', [str(tool), str(dest2), str(package), str(restic_package)]):
+         patch('sys.argv', [str(tool), str(dest2), str(his_repo), str(package), str(restic_package)]):
         main()
     bundle = dest2 / 'pve-recovery'
     assert (bundle / 'ssh-recovery/root/id_rsa').read_bytes() == keys['rsa'][0]
@@ -231,9 +302,17 @@ finish_recovery
     assert (bundle / 'keys/authorized/ai/authorized_keys').read_bytes() == auth_line
     assert {path.name for path in (bundle / 'keys/authorized').iterdir() if path.is_dir()} == {'ai', 'fran', 'jared'}
     assert (bundle / 'ssh-recovery/root/id_rsa').stat().st_mode & 0o777 == 0o600
-    assert (bundle / 'pve-zsh-setup').read_bytes() == (repo / 'internals/tooling/pve-recovery/setup-zsh.py').read_bytes()
+    assert (bundle / 'pve-zsh-setup').read_bytes() == (repo / 'recovery/pve-recovery/setup-zsh.py').read_bytes()
     assert (bundle / 'packages' / public_assets.OH_MY_ZSH_ARCHIVE).read_bytes() == public_fixture[public_assets.OH_MY_ZSH_ARCHIVE]
-    assert (bundle / 'START-HERE.txt').read_bytes() == docs['internals/tooling/pve-recovery/START-HERE.txt']
+    assert (bundle / 'START-HERE.txt').read_bytes() == docs['devices/pve/runbooks/START-HERE.txt']
+    assert (bundle / 'ONLINE-COMMAND.txt').read_bytes() == docs['devices/pve/runbooks/ONLINE-COMMAND.txt']
+    assert (bundle / 'home-infrastructure-automation.tar').is_file()
+    assert (bundle / 'home-infrastructure-support.tar').is_file()
+    manifest = (bundle / 'SOURCE-MANIFEST.txt').read_text()
+    assert 'HIA recovery source commit:' in manifest
+    assert 'HIA recovery source SHA-256:' in manifest
+    assert 'HIS operator document commit:' in manifest
+    assert 'HIS operator document SHA-256:' in manifest
     assert (bundle / 'packages' / scope['RESTIC_PACKAGE'].name).read_bytes() == restic_package.read_bytes()
     print('PASS: complete bundle contains verified synthetic root SSH recovery inputs')
 
@@ -243,7 +322,7 @@ finish_recovery
     dest_bad.mkdir()
     with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
          patch('builtins.input', return_value='COPY'), \
-         patch('sys.argv', [str(tool), str(dest_bad), str(package), str(bad_restic)]):
+         patch('sys.argv', [str(tool), str(dest_bad), str(his_repo), str(package), str(bad_restic)]):
         try:
             main()
         except RuntimeError as exc:
@@ -258,7 +337,7 @@ finish_recovery
     del recovery['/ssh/pve/users/root/keys/private']['id_rsa']
     with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
          patch('builtins.input', return_value='COPY'), \
-         patch('sys.argv', [str(tool), str(dest3), str(package), str(restic_package)]):
+         patch('sys.argv', [str(tool), str(dest3), str(his_repo), str(package), str(restic_package)]):
         try:
             main()
         except RuntimeError as exc:
@@ -274,7 +353,7 @@ finish_recovery
     dest4.mkdir()
     with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
          patch('builtins.input', return_value='COPY'), \
-         patch('sys.argv', [str(tool), str(dest4), str(package), str(restic_package)]):
+         patch('sys.argv', [str(tool), str(dest4), str(his_repo), str(package), str(restic_package)]):
         try:
             main()
         except RuntimeError as exc:
@@ -290,7 +369,7 @@ finish_recovery
     dest5.mkdir()
     with patch.dict(os.environ, {'PATH': str(bin_dir) + os.pathsep + os.environ['PATH']}), \
          patch('builtins.input', return_value='COPY'), \
-         patch('sys.argv', [str(tool), str(dest5), str(package), str(restic_package)]):
+         patch('sys.argv', [str(tool), str(dest5), str(his_repo), str(package), str(restic_package)]):
         try:
             main()
         except RuntimeError as exc:
@@ -301,7 +380,7 @@ finish_recovery
     print('PASS: missing root authorization stops before creating the bundle')
 
     # Test the SSH restore helper against an isolated filesystem, never the host.
-    helper = runpy.run_path(str(repo / 'internals/tooling/pve-recovery/restore-ssh.py'), run_name='ssh_fixture')
+    helper = runpy.run_path(str(repo / 'recovery/pve-recovery/restore-ssh.py'), run_name='ssh_fixture')
     restore = helper['restore']
     helper_scope = restore.__globals__
     host = root / 'synthetic-pve'
