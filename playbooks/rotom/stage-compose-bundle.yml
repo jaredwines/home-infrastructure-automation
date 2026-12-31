@@ -1,0 +1,168 @@
+---
+- name: Prepare one HIC deployment unit in an isolated review stage
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - compose-deployment-manifest.json
+  vars:
+    hic_source_root: /work/hic
+    stage_root: /work/stage
+  tasks:
+    - name: Keep the source and staging roots fixed to the reviewed mount points
+      ansible.builtin.assert:
+        that:
+          - hic_source_root == '/work/hic'
+          - stage_root == '/work/stage'
+        fail_msg: "Source and staging roots are fixed by the reviewed container mounts."
+
+    - name: Require one mapped unit and a full declared HIC commit
+      ansible.builtin.assert:
+        that:
+          - compose_unit is defined
+          - compose_unit is string
+          - compose_unit in (compose_deployment_map.entries | map(attribute='unit') | unique | list)
+          - hic_source_revision is defined
+          - hic_source_revision is string
+          - hic_source_revision is match('^[0-9a-f]{40}$')
+        fail_msg: >-
+          Supply one exact mapped unit and its full lowercase HIC commit ID.
+          The host installer verifies the checkout origin, revision, and cleanliness.
+
+    - name: Inspect the expected source and staging mount points
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - "{{ hic_source_root }}"
+        - "{{ stage_root }}"
+      register: mount_stats
+
+    - name: Require existing non-symlink directories at both mount points
+      ansible.builtin.assert:
+        that:
+          - item.stat.isdir | default(false)
+          - not (item.stat.islnk | default(false))
+        fail_msg: "Required stage-only mount is absent or unexpected: {{ item.item }}"
+      loop: "{{ mount_stats.results }}"
+
+    - name: Select the exact manifest entries for one unit
+      ansible.builtin.set_fact:
+        selected_files: "{{ compose_deployment_map.entries | selectattr('unit', 'equalto', compose_unit) | list }}"
+
+    - name: Require a non-empty selection
+      ansible.builtin.assert:
+        that:
+          - selected_files | length > 0
+        fail_msg: "The selected deployment unit has no entries in the manifest."
+
+    - name: Require every selected path to match the HIC-to-Rotom map
+      ansible.builtin.assert:
+        that:
+          - item.source is match('^hosts/rotom/(platform|libraries|hosted-websites|game-servers|smart-home)/')
+          - "'..' not in item.source.split('/')"
+          - item.destination is match('^/srv/rotom/stacks/(platform|libraries|hosted-websites|game-servers|smart-home)/')
+          - item.destination == (item.source | regex_replace('^hosts/rotom/', '/srv/rotom/stacks/'))
+        fail_msg: "Manifest path is outside the exact HIC-to-Rotom map."
+      loop: "{{ selected_files }}"
+
+    - name: Inspect selected HIC source files without following symlinks
+      ansible.builtin.stat:
+        path: "{{ hic_source_root }}/{{ item.source }}"
+        follow: false
+        checksum_algorithm: sha256
+      loop: "{{ selected_files }}"
+      register: source_stats
+
+    - name: Require regular source files and valid SHA-256 checksums
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists | default(false)
+          - item.stat.isreg | default(false)
+          - not (item.stat.islnk | default(false))
+          - item.stat.checksum is match('^[0-9a-f]{64}$')
+        fail_msg: "A selected HIC source is missing, not regular, or a symlink."
+      loop: "{{ source_stats.results }}"
+
+    - name: Record the source checksum for each selected path
+      ansible.builtin.set_fact:
+        source_sha256_by_path: "{{ source_sha256_by_path | default({}) | combine({ item.item.source: item.stat.checksum }) }}"
+      loop: "{{ source_stats.results }}"
+
+    - name: Define the unique bundle path
+      ansible.builtin.set_fact:
+        stage_bundle_root: "{{ stage_root }}/{{ compose_unit | replace('/', '_') }}/{{ hic_source_revision }}"
+
+    - name: Refuse to reuse an existing staging bundle path
+      ansible.builtin.stat:
+        path: "{{ stage_bundle_root }}"
+        follow: false
+      register: existing_bundle
+
+    - name: Require a new staging bundle path
+      ansible.builtin.assert:
+        that:
+          - not (existing_bundle.stat.exists | default(false))
+        fail_msg: "The staging bundle path already exists; preserve it for review."
+
+    - name: Create the private review bundle directory
+      ansible.builtin.file:
+        path: "{{ stage_bundle_root }}"
+        state: directory
+        mode: "0700"
+
+    - name: Create bundle parent directories
+      ansible.builtin.file:
+        path: "{{ stage_bundle_root }}/files/{{ item.source | dirname }}"
+        state: directory
+        mode: "0700"
+      loop: "{{ selected_files }}"
+
+    - name: Copy selected source files into the staging bind only
+      ansible.builtin.copy:
+        src: "{{ hic_source_root }}/{{ item.source }}"
+        dest: "{{ stage_bundle_root }}/files/{{ item.source }}"
+        mode: preserve
+      loop: "{{ selected_files }}"
+
+    - name: Inspect staged file checksums
+      ansible.builtin.stat:
+        path: "{{ stage_bundle_root }}/files/{{ item.source }}"
+        follow: false
+        checksum_algorithm: sha256
+      loop: "{{ selected_files }}"
+      register: staged_stats
+
+    - name: Require every staged file to match its HIC source
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists | default(false)
+          - item.stat.isreg | default(false)
+          - not (item.stat.islnk | default(false))
+          - item.stat.checksum == source_sha256_by_path[item.item.source]
+        fail_msg: "A staged file does not match the checked HIC source bytes."
+      loop: "{{ staged_stats.results }}"
+
+    - name: Build checksum records for the review manifest
+      ansible.builtin.set_fact:
+        bundle_files: "{{ bundle_files | default([]) + [item.item | combine({'sha256': item.stat.checksum})] }}"
+      loop: "{{ staged_stats.results }}"
+
+    - name: Write the bundle manifest inside the staging bind
+      ansible.builtin.copy:
+        dest: "{{ stage_bundle_root }}/manifest.json"
+        mode: "0600"
+        content: >-
+          {{ {
+            'schema_version': 1,
+            'mapping_source': compose_deployment_map.mapping_source,
+            'declared_hic_source_revision': hic_source_revision,
+            'unit': compose_unit,
+            'files': bundle_files
+          } | to_nice_json }}
+
+    - name: Report the staging bundle location without printing file contents
+      ansible.builtin.debug:
+        msg: >-
+          Prepared one review bundle at {{ stage_bundle_root }}.
+          No live destination or container was changed.
